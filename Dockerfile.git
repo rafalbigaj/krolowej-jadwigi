@@ -1,0 +1,30 @@
+# Container with git + ssh for pushing local changes using the host's SSH key.
+#
+# Build:
+#   docker build -f Dockerfile.git -t git-push .
+#
+# Run (pushes the current branch of the repo in $PWD):
+#   docker run --rm \
+#     -v "$PWD":/repo \
+#     -v "$HOME/.ssh":/root/.ssh:ro \
+#     -v "$HOME/.gitconfig":/root/.gitconfig:ro \
+#     git-push
+#
+# Other git commands work too, e.g. `... git-push push origin main`.
+# Use a different key: add `-e SSH_KEY=/root/.ssh/id_rsa`.
+FROM alpine:3.20
+
+RUN apk add --no-cache git openssh-client
+
+# The mounted repo is owned by a different uid than the container user.
+RUN git config --system --add safe.directory /repo
+
+# -F /dev/null ignores the mounted ~/.ssh/config (macOS-only options such as
+# UseKeychain would break ssh on Linux). Host keys are written to /tmp so the
+# read-only ~/.ssh mount is never modified.
+ENV SSH_KEY=/root/.ssh/id_ed25519
+ENV GIT_SSH_COMMAND='ssh -F /dev/null -i "$SSH_KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/known_hosts'
+
+WORKDIR /repo
+ENTRYPOINT ["git"]
+CMD ["push"]

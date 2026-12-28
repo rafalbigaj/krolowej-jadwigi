@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Push local changes from a container using the host's SSH key.
+# Usage: ./git-push [git push args...]   (e.g. ./git-push origin main)
+# Env:   SSH_KEY=/root/.ssh/id_rsa  to use a different key.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+IMAGE=git-push
+
+docker build -q -f Dockerfile.git -t "$IMAGE" . >/dev/null
+
+# ~/.gitconfig may be a symlink (e.g. into /nix/store) that Docker can't mount,
+# so pass the identity as env config instead of mounting the file.
+git_name=$(git config user.name || true)
+git_email=$(git config user.email || true)
+
+docker run --rm \
+  ${SSH_KEY:+-e SSH_KEY="$SSH_KEY"} \
+  -e GIT_CONFIG_COUNT=2 \
+  -e GIT_CONFIG_KEY_0=user.name -e GIT_CONFIG_VALUE_0="$git_name" \
+  -e GIT_CONFIG_KEY_1=user.email -e GIT_CONFIG_VALUE_1="$git_email" \
+  -v "$PWD":/repo \
+  -v "$HOME/.ssh":/root/.ssh:ro \
+  "$IMAGE" push "$@"
